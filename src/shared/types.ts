@@ -67,6 +67,9 @@ export type UpdateCheckResponse = {
 	corrupt_count: number;
 	corrupt_names: string[];
 	items: ExtensionUpdateItem[];
+	/** False when Directus cannot write to EXTENSIONS_PATH (e.g. a read-only Docker mount). */
+	extensions_writable?: boolean;
+	extensions_write_error?: string | null;
 };
 
 export type UpdateApplyResponse = {

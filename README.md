@@ -67,6 +67,7 @@ npm run build
 - A local copy is matched to the Marketplace by the exact package name. If Marketplace is older than your local copy, you still see a warning; Choose Version can switch anyway.
 - Compatibility ranges published on Marketplace are **advisory only**. Publishers often leave them outdated, so a mismatch does not block Update.
 - Updating this checker itself is applied last. Reload the Data Studio afterwards.
+- Installs, updates and uploads need a writable extensions folder (`EXTENSIONS_PATH`). If it is read-only, for example a Docker volume mounted with `:ro`, the page shows a warning and every install is refused with that reason instead of waiting for a timeout.
 
 ## License
 

@@ -10,6 +10,7 @@ import {
 	inspectLocalPackage,
 	invalidateIntegrityCache,
 } from './package-integrity';
+import { assertExtensionsWritable } from './fs-local';
 import { describeExtension, readHostVersion, resolveRegistryBase } from './registry';
 
 type ExtensionsServiceLike = {
@@ -100,6 +101,7 @@ export async function prepareMarketplaceUpdate(options: {
 }): Promise<ApplyPlan> {
 	beginApply();
 	try {
+		assertExtensionsWritable(options.env);
 		const current = await options.extensionsService.readOne(options.extensionId);
 		if (current.meta?.source !== 'registry') {
 			throw Object.assign(new Error('Only Marketplace (registry) extensions can be updated this way'), {

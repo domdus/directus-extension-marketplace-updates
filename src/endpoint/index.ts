@@ -9,6 +9,8 @@ import {
 	prepareUpload,
 	readFolderStatus,
 } from './local';
+import { extensionsWriteError } from './fs-local';
+import { clearJobFailure, readJobFailure, recordJobFailure } from './jobs';
 import { writeVersionLock } from './locks';
 import { quarantineCorruptRegistryExtensions } from './quarantine';
 import { readUploadBuffer } from './upload-body';
@@ -74,7 +76,10 @@ export default {
 					hostVersion: host,
 					force,
 				});
-				res.json({ data });
+				const writeError = extensionsWriteError(env);
+				res.json({
+					data: { ...data, extensions_writable: !writeError, extensions_write_error: writeError },
+				});
 			} catch (error) {
 				next(error);
 			}
@@ -101,6 +106,12 @@ export default {
 					return;
 				}
 
+				const failed = readJobFailure({ id: extensionId });
+				if (failed) {
+					res.json({ data: { id: extensionId, state: 'failed', error: failed, files_ok: false } });
+					return;
+				}
+
 				const schema = await getSchema();
 				const extensionsService = new services.ExtensionsService({
 					accountability: (req as any).accountability,
@@ -121,6 +132,11 @@ export default {
 				const folder = String(req.params.folder || '');
 				if (!folder) {
 					res.status(400).json({ errors: [{ message: 'folder is required' }] });
+					return;
+				}
+				const failed = readJobFailure({ folder });
+				if (failed) {
+					res.json({ data: { folder, state: 'failed', error: failed, files_ok: false } });
 					return;
 				}
 				res.json({ data: readFolderStatus(env, folder) });
@@ -217,9 +233,12 @@ export default {
 						extensionId,
 						versionId: body.version || null,
 					});
+					const job = { id: plan.response.id, folder: plan.response.folder };
+					clearJobFailure(job);
 					res.status(202).json({ data: plan.response });
 					setImmediate(() => {
 						void finalizeLocalPlan(plan, logger, database).catch((error: unknown) => {
+							recordJobFailure(job, error);
 							const message = error instanceof Error ? error.message : String(error);
 							logger?.error(`[extension-updates] Background swap failed: ${message}`);
 						});
@@ -234,9 +253,12 @@ export default {
 					versionId: body.version || null,
 					hostVersion: typeof body.host === 'string' ? body.host : undefined,
 				});
+				const job = { id: plan.response.id };
+				clearJobFailure(job);
 				res.status(202).json({ data: plan.response });
 				setImmediate(() => {
 					void finalizeMarketplaceUpdate(plan, logger).catch((error: unknown) => {
+						recordJobFailure(job, error);
 						const message = error instanceof Error ? error.message : String(error);
 						logger?.error(`[extension-updates] Background apply failed: ${message}`);
 					});
@@ -304,9 +326,12 @@ export default {
 					filename,
 					replace,
 				});
+				const job = { id: plan.response.id, folder: plan.response.folder };
+				clearJobFailure(job);
 				res.status(202).json({ data: plan.response });
 				setImmediate(() => {
 					void finalizeLocalPlan(plan, logger, database).catch((error: unknown) => {
+						recordJobFailure(job, error);
 						const message = error instanceof Error ? error.message : String(error);
 						logger?.error(`[extension-updates] Background upload failed: ${message}`);
 					});

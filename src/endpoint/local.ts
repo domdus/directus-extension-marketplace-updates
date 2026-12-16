@@ -23,6 +23,7 @@ import {
 	folderFromPackageName,
 	inspectPackageDir,
 	localPackageDir,
+	assertExtensionsWritable,
 	moveDir,
 	registryPackageDir,
 } from './fs-local';
@@ -310,6 +311,7 @@ export async function prepareMarketplaceSwap(options: {
 }): Promise<SwapPlan> {
 	beginApply();
 	try {
+		assertExtensionsWritable(options.env);
 		const current = await options.extensionsService.readOne(options.extensionId);
 		if (current.meta?.source !== 'local') {
 			throw Object.assign(new Error('Only local folder extensions can be switched to the Marketplace'), {
@@ -395,6 +397,7 @@ export async function prepareUpload(options: {
 	filename: string;
 	replace: boolean;
 }): Promise<UploadPlan> {
+	assertExtensionsWritable(options.env);
 	const parsed = await parseExtensionArchive(options.buffer, options.filename);
 	const name = parsed.manifest.name;
 	if (!name) {

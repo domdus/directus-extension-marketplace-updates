@@ -50,6 +50,10 @@
 				<span>Show Local Extension Updates</span>
 			</div>
 
+			<div v-if="summary && summary.extensions_writable === false" class="result">
+				<v-notice type="warning">{{ summary.extensions_write_error }}</v-notice>
+			</div>
+
 			<div v-if="errorMessage" class="result">
 				<v-notice type="danger">{{ errorMessage }}</v-notice>
 			</div>
@@ -699,6 +703,13 @@ async function waitForCheckerRoute() {
 	);
 }
 
+class JobFailedError extends Error {
+	constructor(message?: string) {
+		super(message || 'Directus could not finish installing that extension');
+		this.name = 'JobFailedError';
+	}
+}
+
 async function waitUntilApplied(
 	extensionId: string,
 	targetVersionId: string,
@@ -718,8 +729,14 @@ async function waitUntilApplied(
 				current_version?: string;
 				current_version_id?: string;
 				files_ok?: boolean;
+				state?: string;
+				error?: string;
 			} | undefined;
-			if (!row?.files_ok) continue;
+			if (row?.state === 'failed') throw new JobFailedError(row.error);
+			if (!row?.files_ok) {
+				await sleep(1_500);
+				continue;
+			}
 			if (targetVersionId && row.current_version_id === targetVersionId) {
 				return row.current_version || expectedVersion;
 			}
@@ -727,8 +744,10 @@ async function waitUntilApplied(
 				return expectedVersion;
 			}
 		} catch (error) {
+			if (error instanceof JobFailedError) throw error;
 			lastError = error;
 			if (folder && (isRouteNotFound(error) || isNotFound(error))) {
+				let folderFailure: string | null = null;
 				try {
 					const folderRes = await api.get(`/extension-updates/folder-status/${encodeURIComponent(folder)}`, {
 						timeout: 8_000,
@@ -736,14 +755,18 @@ async function waitUntilApplied(
 					const folderRow = folderRes.data?.data as {
 						current_version?: string;
 						files_ok?: boolean;
+						state?: string;
+						error?: string;
 					} | undefined;
-					if (folderRow?.files_ok && expectedVersion && folderRow.current_version === expectedVersion) {
+					if (folderRow?.state === 'failed') folderFailure = folderRow.error || '';
+					else if (folderRow?.files_ok && expectedVersion && folderRow.current_version === expectedVersion) {
 						await api.get('/extension-updates/ping', { timeout: 8_000 });
 						return expectedVersion;
 					}
 				} catch {
 					// keep polling
 				}
+				if (folderFailure !== null) throw new JobFailedError(folderFailure);
 			} else if (!isRouteNotFound(error) && !isNotFound(error) && !isTransportError(error)) {
 				throw error;
 			}

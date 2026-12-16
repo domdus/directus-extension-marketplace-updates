@@ -136,3 +136,38 @@ export function backupDir(src: string): string {
 	moveDir(src, dest);
 	return dest;
 }
+
+/** Null when Directus can create folders in the extensions path, else a message for admins. */
+export function extensionsWriteError(env: Record<string, unknown> | undefined): string | null {
+	const root = resolveExtensionsPath(env);
+	let probe: string | null = null;
+	try {
+		fs.mkdirSync(root, { recursive: true });
+		probe = fs.mkdtempSync(path.join(root, '.extension-updates-probe-'));
+		return null;
+	} catch (error: any) {
+		const code = error?.code;
+		if (code === 'EROFS') {
+			return (
+				`The extensions folder ${root} is read-only, so extensions cannot be installed or updated. ` +
+				'Make it writable (in Docker, remove ":ro" from the extensions volume) and restart Directus.'
+			);
+		}
+		if (code === 'EACCES' || code === 'EPERM') {
+			return (
+				`Directus has no write permission on the extensions folder ${root}, so extensions cannot be installed ` +
+				'or updated. Give the Directus user write access and try again.'
+			);
+		}
+		return `The extensions folder ${root} is not writable: ${error?.message || error}`;
+	} finally {
+		if (probe) fs.rmSync(probe, { recursive: true, force: true });
+	}
+}
+
+export function assertExtensionsWritable(env: Record<string, unknown> | undefined): void {
+	const message = extensionsWriteError(env);
+	if (message) {
+		throw Object.assign(new Error(message), { status: 400, extensions: { code: 'EXTENSIONS_READ_ONLY' } });
+	}
+}
